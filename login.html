@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entrar | Achados & Perdidos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <h2>🔎 Achados & Perdidos</h2>
+    <nav id="menu" aria-label="Menu principal"></nav>
+</header>
+<main class="pagina caixa-login">
+    <div class="chips" role="group" aria-label="Escolher ação">
+        <button class="chip" id="aba-entrar" aria-pressed="true">Entrar</button>
+        <button class="chip" id="aba-criar" aria-pressed="false">Criar conta</button>
+    </div>
+
+    <form id="f-entrar">
+        <h1>Entrar</h1>
+        <label>E-mail <input type="email" name="email" required autocomplete="email"></label>
+        <label>Senha <input type="password" name="senha" required autocomplete="current-password"></label>
+        <p class="erro" role="alert"></p>
+        <button class="btn-achei" type="submit">Entrar</button>
+    </form>
+
+    <form id="f-criar" hidden>
+        <h1>Criar conta</h1>
+        <label>Nome <input name="nome" required maxlength="60" autocomplete="name"></label>
+        <label>E-mail <input type="email" name="email" required autocomplete="email"></label>
+        <label>Telefone com DDD (opcional) <input type="tel" name="tel" maxlength="20" autocomplete="tel"></label>
+        <label>Senha (mínimo 6 caracteres) <input type="password" name="senha" required minlength="6" autocomplete="new-password"></label>
+        <p class="erro" role="alert"></p>
+        <button class="btn-achei" type="submit">Criar conta</button>
+    </form>
+</main>
+<footer><p>Achados & Perdidos © 2026</p></footer>
+<script src="app.js"></script>
+<script>
+    montarMenu();
+    const fe = document.getElementById("f-entrar"), fc = document.getElementById("f-criar");
+    const abaE = document.getElementById("aba-entrar"), abaC = document.getElementById("aba-criar");
+
+    function aba(entrar) {
+        fe.hidden = !entrar; fc.hidden = entrar;
+        abaE.setAttribute("aria-pressed", entrar); abaC.setAttribute("aria-pressed", !entrar);
+    }
+    abaE.onclick = () => aba(true);
+    abaC.onclick = () => aba(false);
+
+    function destino() {
+        const v = new URLSearchParams(location.search).get("volta") || "";
+        return /^[\w-]+\.html(\?[\w=&-]*)?$/.test(v) ? v : "index.html"; // só páginas do próprio site
+    }
+
+    fe.addEventListener("submit", async e => {
+        e.preventDefault();
+        const email = fe.email.value.trim().toLowerCase();
+        const u = Dados.usuarios().find(x => x.email === email);
+        if (!u || u.senha !== await hash(fe.senha.value)) {
+            fe.querySelector(".erro").textContent = "E-mail ou senha incorretos. Confira os dados ou crie uma conta.";
+            return;
+        }
+        Dados.entrar(u);
+        location.href = destino();
+    });
+
+    fc.addEventListener("submit", async e => {
+        e.preventDefault();
+        const email = fc.email.value.trim().toLowerCase();
+        const us = Dados.usuarios();
+        if (us.some(x => x.email === email)) {
+            fc.querySelector(".erro").textContent = "Este e-mail já tem conta. Use a aba Entrar.";
+            return;
+        }
+        const u = { nome: fc.nome.value.trim(), email, tel: fc.tel.value.trim(), senha: await hash(fc.senha.value) };
+        us.push(u);
+        Dados.salvarUsuarios(us);
+        Dados.entrar(u);
+        location.href = destino();
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Achados & Perdidos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+    <h2>🔎 Achados & Perdidos</h2>
+    <nav id="menu" aria-label="Menu principal"></nav>
+</header>
+
+<main>
+    <section class="principal">
+        <div>
+            <h1>Perdeu algo? Vamos ajudar!</h1>
+            <p>Conectamos quem perdeu um objeto com quem encontrou.</p>
+            <div class="acoes">
+                <button class="btn-perdi" data-tipo="perdido">Perdi um objeto</button>
+                <button class="btn-achei" data-tipo="achado">Encontrei um objeto</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="objetos" id="objetos">
+        <h2>Objetos recentes</h2>
+        <div class="filtros">
+            <input type="search" id="busca" placeholder="Buscar por nome, categoria ou local" aria-label="Buscar objetos">
+            <select id="filtro-categoria" aria-label="Filtrar por categoria">
+                <option value="">Todas as categorias</option>
+                <option>Acessórios</option><option>Chaves</option><option>Documentos</option>
+                <option>Eletrônicos</option><option>Roupas</option><option>Outros</option>
+            </select>
+            <div class="chips" role="group" aria-label="Filtrar por situação">
+                <button class="chip" data-filtro="todos" aria-pressed="true">Todos</button>
+                <button class="chip" data-filtro="perdido" aria-pressed="false">Perdidos</button>
+                <button class="chip" data-filtro="achado" aria-pressed="false">Encontrados</button>
+            </div>
+        </div>
+        <div class="grade" id="grade" aria-live="polite"></div>
+        <p class="vazio" id="vazio" hidden>Nenhum objeto encontrado. Tente outra palavra ou cadastre o seu.</p>
+    </section>
+</main>
+
+<dialog id="modal">
+    <form id="form">
+        <h2 id="titulo-modal">Cadastrar objeto</h2>
+        <label>O que é?
+            <input name="nome" required maxlength="40" placeholder="Ex.: Carteira preta">
+        </label>
+        <label>Categoria
+            <select name="categoria">
+                <option>Acessórios</option><option>Chaves</option><option>Documentos</option>
+                <option>Eletrônicos</option><option>Roupas</option><option>Outros</option>
+            </select>
+        </label>
+        <label>Local
+            <input name="local" required maxlength="40" placeholder="Ex.: Biblioteca da faculdade">
+        </label>
+        <label>Descrição
+            <textarea name="descricao" rows="3" maxlength="300" placeholder="Cor, marca, detalhes que ajudem a reconhecer"></textarea>
+        </label>
+        <label>Foto (opcional)
+            <input type="file" name="foto" accept="image/*">
+        </label>
+        <label>Contato (WhatsApp ou e-mail)
+            <input name="contato" required maxlength="60">
+        </label>
+        <p class="erro" id="erro-form" role="alert"></p>
+        <div class="form-acoes">
+            <button type="button" class="cancelar" id="cancelar">Cancelar</button>
+            <button type="submit" class="btn-achei">Salvar objeto</button>
+        </div>
+    </form>
+</dialog>
+
+<footer><p>Achados & Perdidos © 2026</p></footer>
+
+<script src="app.js"></script>
+<script>
+    montarMenu();
+    let filtro = "todos", tipoAtual = "perdido";
+    const grade = document.getElementById("grade"), vazio = document.getElementById("vazio");
+    const busca = document.getElementById("busca"), modal = document.getElementById("modal");
+    const form = document.getElementById("form"), erroForm = document.getElementById("erro-form");
+
+    function criarCard(o) {
+        return h("a", { class: "card " + o.tipo + (o.resolvido ? " resolvido" : ""), href: "objeto.html?id=" + encodeURIComponent(o.id) },
+            o.foto ? h("img", { src: o.foto, alt: "Foto de " + o.nome }) : "",
+            h("h3", {}, o.nome),
+            h("p", {}, "Categoria: " + o.categoria),
+            h("p", {}, "Local: " + o.local),
+            h("span", { class: "situacao" },
+                o.resolvido ? "Resolvido" : o.tipo === "achado" ? "Objeto encontrado" : "Objeto perdido"));
+    }
+
+    function mostrar() {
+        const termo = busca.value.trim().toLowerCase();
+        const ocultos = Dados.ocultos(), cat = document.getElementById("filtro-categoria").value;
+        const lista = Dados.objetos().filter(o =>
+            !ocultos.includes(o.id) &&
+            (!cat || o.categoria === cat) &&
+            (filtro === "todos" || o.tipo === filtro) &&
+            (o.nome + " " + o.categoria + " " + o.local).toLowerCase().includes(termo));
+        grade.replaceChildren(...lista.map(criarCard));
+        vazio.hidden = lista.length > 0;
+    }
+
+    busca.addEventListener("input", mostrar);
+    document.getElementById("filtro-categoria").addEventListener("change", mostrar);
+    document.querySelectorAll(".chip").forEach(chip => chip.addEventListener("click", () => {
+        filtro = chip.dataset.filtro;
+        document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === chip));
+        mostrar();
+    }));
+
+    document.querySelectorAll(".acoes button").forEach(btn => btn.addEventListener("click", () => {
+        const s = Dados.sessao();
+        if (!s) return irParaLogin();
+        tipoAtual = btn.dataset.tipo;
+        document.getElementById("titulo-modal").textContent =
+            tipoAtual === "perdido" ? "Cadastrar objeto perdido" : "Cadastrar objeto encontrado";
+        form.contato.value = s.tel || s.email;
+        erroForm.textContent = "";
+        modal.showModal();
+    }));
+    document.getElementById("cancelar").addEventListener("click", () => modal.close());
+
+    form.addEventListener("submit", async e => {
+        e.preventDefault();
+        const d = new FormData(form), s = Dados.sessao();
+        let foto = null;
+        const arq = d.get("foto");
+        if (arq && arq.size) {
+            try { foto = await reduzirImagem(arq); }
+            catch { erroForm.textContent = "Não foi possível ler essa imagem. Tente outro arquivo."; return; }
+        }
+        const lista = Dados.objetos();
+        const novo = {
+            id: Date.now().toString(36), nome: d.get("nome").trim(), categoria: d.get("categoria"),
+            local: d.get("local").trim(), descricao: d.get("descricao").trim(), contato: d.get("contato").trim(),
+            tipo: tipoAtual, donoNome: s.nome, dono: s.email, data: new Date().toISOString(), foto, resolvido: false
+        };
+        lista.unshift(novo);
+        if (!Dados.salvarObjetos(lista)) {
+            erroForm.textContent = "O armazenamento do navegador está cheio. Tente sem foto ou com uma foto menor.";
+            return;
+        }
+        form.reset();
+        modal.close();
+        if (Dados.correspondencias(novo).length) { location.href = "objeto.html?id=" + novo.id + "&novo=1#correspondencias"; return; }
+        mostrar();
+        document.getElementById("objetos").scrollIntoView({ behavior: "smooth" });
+    });
+
+    mostrar();
+</script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detalhes do objeto | Achados & Perdidos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <h2>🔎 Achados & Perdidos</h2>
+    <nav id="menu" aria-label="Menu principal"></nav>
+</header>
+<main class="pagina">
+    <a class="voltar" href="index.html#objetos">Voltar para a lista</a>
+    <div id="detalhe"></div>
+</main>
+<footer><p>Achados & Perdidos © 2026</p></footer>
+<script src="app.js"></script>
+<script>
+    montarMenu();
+    const params = new URLSearchParams(location.search);
+    const id = params.get("id");
+    const lista = Dados.objetos();
+    const o = lista.find(x => x.id === id);
+    const el = document.getElementById("detalhe");
+
+    function linhaContato(c) {
+        const digitos = c.replace(/\D/g, "");
+        if (c.includes("@")) return h("a", { class: "botao btn-achei", href: "mailto:" + c }, "Enviar e-mail para " + c);
+        if (digitos.length === 10 || digitos.length === 11)
+            return h("a", { class: "botao btn-achei", href: "https://wa.me/55" + digitos, target: "_blank", rel: "noopener" }, "Chamar no WhatsApp: " + c);
+        return h("p", {}, c);
+    }
+
+    function criarCard(o, pontos) {
+        return h("a", { class: "card " + o.tipo, href: "objeto.html?id=" + encodeURIComponent(o.id) },
+            o.foto ? h("img", { src: o.foto, alt: "Foto de " + o.nome }) : "",
+            h("h3", {}, o.nome),
+            h("p", {}, "Categoria: " + o.categoria),
+            h("p", {}, "Local: " + o.local),
+            h("span", { class: "situacao" }, o.tipo === "achado" ? "Objeto encontrado" : "Objeto perdido"),
+            h("br"),
+            h("span", { class: "afinidade" }, pontos >= 8 ? "Muito parecido com o seu" : "Pode ser o mesmo objeto"));
+    }
+
+    function janelaDenuncia() {
+        const s = Dados.sessao();
+        if (!s) return irParaLogin();
+        const denuncias = Dados.denuncias();
+        if (denuncias.some(d => d.objetoId === o.id && d.por === s.email)) { alert("Você já denunciou este anúncio."); return; }
+        const motivo = h("select", { name: "motivo" }, ...["Golpe ou tentativa de fraude", "Informações falsas", "Conteúdo ofensivo", "Anúncio duplicado", "Outro motivo"].map(m => h("option", {}, m)));
+        const detalhe = h("textarea", { rows: "3", maxlength: "200", placeholder: "Explique rapidamente (opcional)" });
+        const dlg = h("dialog", { "aria-label": "Denunciar anúncio" });
+        const form = h("form", {}, h("h2", {}, "Denunciar anúncio"),
+            h("label", {}, "Motivo", motivo), h("label", {}, "Detalhes", detalhe),
+            h("div", { class: "form-acoes" },
+                h("button", { type: "button", class: "cancelar", onclick: () => dlg.close() }, "Cancelar"),
+                h("button", { type: "submit", class: "btn-achei" }, "Enviar denúncia")));
+        form.addEventListener("submit", e => {
+            e.preventDefault();
+            denuncias.push({ objetoId: o.id, por: s.email, motivo: motivo.value, detalhe: detalhe.value.trim(), data: new Date().toISOString() });
+            Dados.salvarDenuncias(denuncias);
+            location.reload();
+        });
+        dlg.append(form);
+        document.body.append(dlg);
+        dlg.showModal();
+    }
+
+    if (!o) {
+        el.append(h("p", { class: "vazio" }, "Objeto não encontrado. Ele pode ter sido excluído."));
+    } else {
+        const s = Dados.sessao();
+        const dono = s && o.dono && s.email === o.dono;
+        const oculto = Dados.ocultos().includes(o.id);
+        if (oculto && !dono) {
+            el.append(h("p", { class: "aviso-oculto" }, "Este anúncio recebeu várias denúncias e está em análise."));
+        } else {
+            if (params.get("novo")) el.append(h("p", { class: "faixa-sucesso" }, "Anúncio cadastrado! Veja abaixo anúncios que podem combinar com o seu."));
+            if (oculto) el.append(h("p", { class: "aviso-oculto" }, "Seu anúncio recebeu várias denúncias e não aparece na lista para outras pessoas."));
+
+            const caixaContato = s
+                ? h("div", { class: "contato" }, h("h3", {}, "Contato de " + o.donoNome), linhaContato(o.contato))
+                : h("div", { class: "contato" },
+                    h("h3", {}, "Contato"),
+                    h("p", {}, "Entre na sua conta para ver como falar com " + o.donoNome + "."),
+                    h("button", { class: "btn-achei", onclick: irParaLogin }, "Entrar para ver o contato"));
+
+            let acoes = "";
+            if (dono) {
+                acoes = h("div", { class: "acoes" },
+                    h("button", { class: "chip", onclick: () => janelaObjeto(o, erro => {
+                        if (!Dados.salvarObjetos(lista)) { erro.textContent = "Não foi possível salvar. O armazenamento do navegador está cheio."; return; }
+                        location.reload();
+                    }) }, "Editar anúncio"),
+                    h("button", { class: "chip", onclick: () => {
+                        o.resolvido = !o.resolvido;
+                        Dados.salvarObjetos(lista);
+                        location.reload();
+                    } }, o.resolvido ? "Reabrir anúncio" : "Marcar como resolvido"),
+                    h("button", { class: "cancelar", onclick: () => {
+                        if (!confirm("Excluir este anúncio? Isso não pode ser desfeito.")) return;
+                        Dados.salvarObjetos(lista.filter(x => x.id !== o.id));
+                        location.href = "index.html";
+                    } }, "Excluir anúncio"));
+            } else {
+                acoes = h("div", { class: "acoes" }, h("button", { class: "btn-denunciar", onclick: janelaDenuncia }, "Denunciar anúncio"));
+            }
+
+            el.append(h("article", { class: "detalhe " + o.tipo },
+                o.foto ? h("img", { class: "foto-grande", src: o.foto, alt: "Foto de " + o.nome })
+                       : h("div", { class: "foto-grande sem-foto" }, "Sem foto"),
+                h("div", { class: "info" },
+                    h("span", { class: "situacao" }, o.resolvido ? "Resolvido" : o.tipo === "achado" ? "Objeto encontrado" : "Objeto perdido"),
+                    h("h1", {}, o.nome),
+                    h("p", {}, "Categoria: " + o.categoria),
+                    h("p", {}, "Local: " + o.local),
+                    h("p", {}, "Cadastrado em " + new Date(o.data).toLocaleDateString("pt-BR")),
+                    h("p", { class: "descricao" }, o.descricao || "Sem descrição."),
+                    caixaContato, acoes)));
+
+            // Sugestões automáticas (só para anúncios ainda em aberto)
+            const sug = o.resolvido ? [] : Dados.correspondencias(o);
+            if (sug.length) {
+                el.append(h("section", { class: "sugestoes", id: "correspondencias" },
+                    h("h2", {}, o.tipo === "perdido" ? "Algum destes pode ser o seu objeto" : "Algum destes pode ser o dono"),
+                    h("p", {}, "Escolhemos por categoria, local e palavras parecidas na descrição."),
+                    h("div", { class: "grade" }, ...sug.map(r => criarCard(r.obj, r.pontos)))));
+            }
+            document.title = o.nome + " | Achados & Perdidos";
+        }
+    }
+</script>
+</body>
+</html>
